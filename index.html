@@ -56,6 +56,8 @@ button.on{background:var(--yo);border-color:var(--yo);color:#fff;font-weight:600
 .tr .mini{height:3px;border-radius:2px;background:var(--raya);margin-top:4px;overflow:hidden}
 .tr .mini i{display:block;height:100%;background:var(--hecha)}
 .tr button{flex:0 0 auto;min-height:34px;padding:4px 9px;font-size:13px}
+.tr a.gm{flex:0 0 auto;font-size:12px;font-weight:600;color:var(--enlace);text-decoration:none;border:1px solid var(--raya);border-radius:9px;padding:7px 7px;min-height:34px;display:flex;align-items:center}
+#kmlinfo{font-size:12.5px;color:var(--suave)}
 .en{display:flex;align-items:center;gap:9px;padding:6px 6px;margin:2px 0;border-radius:9px;color:var(--enlace);cursor:pointer;font-variant-numeric:tabular-nums}
 .en:hover{background:var(--fondo)}
 .en .ic{flex:0 0 28px;height:28px;display:flex;align-items:center;justify-content:center}
@@ -124,6 +126,8 @@ button.on{background:var(--yo);border-color:var(--yo);color:#fff;font-weight:600
     </div>
     <div id="lista"></div>
     <div class="cab" style="border-top:1px solid var(--raya);border-bottom:0">
+      <button id="kml">Exportar a Google Maps (KML)</button>
+      <div id="kmlinfo" hidden></div>
       <button id="reini">Borrar todo lo recorrido</button>
       <div id="confirma" hidden>¿Seguro? <button id="si">Sí, borrar</button> <button id="no">No</button></div>
     </div>
@@ -347,7 +351,9 @@ function pintar() {
     const bt = el('button', '', hecha ? 'Deshacer' : 'Hecho');
     bt.setAttribute('aria-label', (hecha ? 'Deshacer ' : 'Marcar como hecho ') + p.id);
     bt.onclick = ev => { ev.stopPropagation(); marcar(p, !hecha); };
-    f.append(tx, bt); L_.appendChild(f);
+    const gm = el('a', 'gm', 'Maps'); gm.href = gmaps(p); gm.target = '_blank'; gm.rel = 'noopener';
+    gm.setAttribute('aria-label', 'Abrir ' + p.id + ' en Google Maps'); gm.onclick = ev => ev.stopPropagation();
+    f.append(tx, gm, bt); L_.appendChild(f);
   });
   pintarMapa(); pintarRastro();
   if (J.venl && !FILTRO) L_.appendChild(filaEnlace('Vuelta a la llegada' + (H && minutos(E.hini) != null ? ' · ' + reloj(minutos(E.hini) + durMin(E.jornada)) : ''), J.venl, !SIG, () => enfocarCapa(J.vcapa)));
@@ -396,6 +402,42 @@ function filaEnlace(titulo, enl, actual, alTocar) {  // solo de paso: no se marc
   }
   f.appendChild(tx);
   f.onclick = alTocar; return f;
+}
+// ── Google Maps: enlace por tramo y fichero KML con toda la ruta ──
+function gmaps(p) {  // ir al inicio del tramo y recorrerlo hasta el final, con puntos intermedios para que no ataje
+  const n = p.km < 1.5 ? 0 : p.km < 8 ? 1 : p.km < 20 ? 2 : 3, via = [p.c[0]];
+  for (let i = 1; i <= n; i++) via.push(p.m[Math.round(i * (p.m.length - 1) / (n + 1))]);
+  const f = q => q[1].toFixed(5) + ',' + q[0].toFixed(5), fin = p.c[p.c.length - 1];
+  return 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + f(fin) + '&waypoints=' + via.map(f).join('%7C');
+}
+function kml() {
+  const J = DATOS.jornadas[E.jornada], x = t => String(t).replace(/[&<>]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[ch]));
+  const abgr = hex => { const h = hex.replace('#', ''); return 'ff' + h.slice(4, 6) + h.slice(2, 4) + h.slice(0, 2); };  // KML escribe el color al revés
+  const linea = (nombre, desc, estilo, c) => '<Placemark><name>' + x(nombre) + '</name><description>' + x(desc) + '</description><styleUrl>#' + estilo + '</styleUrl><LineString><tessellate>1</tessellate><coordinates>' +
+    c.map(q => q[0].toFixed(5) + ',' + q[1].toFixed(5) + ',0').join(' ') + '</coordinates></LineString></Placemark>';
+  const punto = (nombre, q) => '<Placemark><name>' + x(nombre) + '</name><Point><coordinates>' + q[0].toFixed(5) + ',' + q[1].toFixed(5) + ',0</coordinates></Point></Placemark>';
+  const zonas = ZONAS.length ? ZONAS : [''], col = ['#1f5fbf', '#0a7f86', '#8a5a00'];
+  let k = '<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>' + x(DATOS.titulo) + '</name>';
+  zonas.forEach((z, i) => { k += '<Style id="z' + i + '"><LineStyle><color>' + abgr(col[i % 3]) + '</color><width>6</width></LineStyle></Style>'; });
+  k += '<Style id="en"><LineStyle><color>' + abgr('#7b3fd1') + '</color><width>3</width></LineStyle></Style>';
+  k += '<Folder><name>Tramos a grabar</name>';
+  J.pasos.forEach((p, i) => { k += linea((i + 1) + ' · ' + p.id, (p.nombre || '') + ' · ' + p.km.toFixed(1) + ' km' + (p.zona ? ' · ' + p.zona : ''), 'z' + Math.max(0, zonas.indexOf(p.zona)), p.c); });
+  k += '</Folder><Folder><name>Inicio de cada tramo</name>';
+  J.pasos.forEach((p, i) => { k += punto((i + 1) + ' · ' + p.id, p.c[0]); });
+  k += punto('Salida', DATOS.salida) + '</Folder><Folder><name>Enlaces (solo de paso)</name>';
+  J.pasos.forEach((p, i) => { if (p.e && p.e.length > 1) k += linea('Enlace hasta ' + p.id, 'Solo de paso', 'en', p.e); });
+  if (J.v && J.v.length > 1) k += linea('Vuelta a la llegada', 'Solo de paso', 'en', J.v);
+  return k + '</Folder></Document></kml>';
+}
+function exportarKml() {
+  const info = $('kmlinfo'); info.hidden = false;
+  try {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([kml()], {type: 'application/vnd.google-earth.kml+xml'}));
+    a.download = DATOS.titulo.replace(/[^\w\d áéíóúñÁÉÍÓÚÑ-]+/g, '').trim().replace(/ +/g, '_') + '.kml';
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 8000);
+    info.textContent = 'Descargado. En mymaps.google.com: «Crear un mapa nuevo» → «Importar» → elija el fichero. Después aparece en Google Maps, en Guardados → Mapas.';
+  } catch (e) { info.textContent = 'Este navegador no ha dejado descargar el fichero.'; }
 }
 function navPanel(sim, dist, que, mas, tramo) {
   const n = $('nav'); n.textContent = ''; n.className = tramo ? 'tramo' : '';
@@ -496,6 +538,7 @@ $('gps').onclick = gps;
 $('seguir').onclick = () => seguir(!siguiendo);
 $('todo').onclick = verTodo;
 $('abrir').onclick = () => $('app').classList.toggle('abierto');
+$('kml').onclick = exportarKml;
 $('reini').onclick = () => { $('confirma').hidden = false; };
 $('no').onclick = () => { $('confirma').hidden = true; };
 $('si').onclick = () => { for (const p of DATOS.jornadas[E.jornada].pasos) { delete E.hechas[p.id]; delete E.vistas[p.id]; } delete E.rastro[E.jornada]; $('confirma').hidden = true; guardar(true); pintar(); };
