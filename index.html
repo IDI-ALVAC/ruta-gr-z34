@@ -151,6 +151,7 @@ function prepEnlace(c, ms) {
 }
 const ZONAS = [];  // los lotes, en el orden en que aparecen
 for (const J of DATOS.jornadas) for (const p of J.pasos) if (p.zona && !ZONAS.includes(p.zona)) ZONAS.push(p.zona);
+ZONAS.sort((a, b) => a.localeCompare(b, 'es', {numeric: true}));
 const colorZona = z => css(['--via', '--via2', '--via3'][Math.max(0, ZONAS.indexOf(z)) % 3]);
 const corta = z => String(z || '').split(' · ')[0];
 let FILTRO = '';
