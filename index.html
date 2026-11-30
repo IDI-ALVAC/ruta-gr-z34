@@ -64,6 +64,13 @@ button.on{background:var(--yo);border-color:var(--yo);color:#fff;font-weight:600
 .tr button{flex:0 0 auto;min-height:34px;padding:4px 9px;font-size:13px}
 .tr a.gm{flex:0 0 auto;font-size:12px;font-weight:600;color:var(--enlace);text-decoration:none;border:1px solid var(--raya);border-radius:9px;padding:7px 7px;min-height:34px;display:flex;align-items:center}
 #kmlinfo{font-size:12.5px;color:var(--suave)}
+.gsel{display:flex;gap:6px;margin-top:5px}
+.gsel button{min-height:30px;padding:2px 10px;font-size:12px;border-radius:8px;color:var(--suave)}
+.gsel button.on{background:#1a73e8;border-color:#1a73e8;color:#fff;font-weight:700}
+.tr.gm{box-shadow:inset 4px 0 0 #1a73e8}
+#gbar{border:1px solid #1a73e8;border-radius:10px;padding:8px 10px;font-size:13px;display:flex;flex-direction:column;gap:6px}
+#gbar .fila a{flex:1 1 auto;text-align:center;background:#1a73e8;color:#fff;font-weight:700;text-decoration:none;border-radius:9px;padding:9px 10px;min-height:40px;display:flex;align-items:center;justify-content:center}
+#gbar .nota{color:var(--suave);font-size:12.5px}
 .en{display:flex;align-items:center;gap:9px;padding:6px 6px;margin:2px 0;border-radius:9px;color:var(--enlace);cursor:pointer;font-variant-numeric:tabular-nums}
 .en:hover{background:var(--fondo)}
 .en .ic{flex:0 0 28px;height:28px;display:flex;align-items:center;justify-content:center}
@@ -128,6 +135,7 @@ button.on{background:var(--yo);border-color:var(--yo);color:#fff;font-weight:600
         <button id="seguir" class="on" aria-pressed="true">Seguirme</button>
         <button id="todo">Ver todo</button>
       </div>
+      <div id="gbar" hidden></div>
       <div id="estado"></div>
       <div id="aviso" hidden></div>
     </div>
@@ -359,14 +367,19 @@ function pintar() {
     const bt = el('button', '', hecha ? 'Deshacer' : 'Hecho');
     bt.setAttribute('aria-label', (hecha ? 'Deshacer ' : 'Marcar como hecho ') + p.id);
     bt.onclick = ev => { ev.stopPropagation(); marcar(p, !hecha); };
-    const gm = el('a', 'gm', 'Maps'); gm.href = gmaps(p); gm.target = '_blank'; gm.rel = 'noopener';
-    gm.setAttribute('aria-label', 'Abrir ' + p.id + ' en Google Maps'); gm.onclick = ev => ev.stopPropagation();
-    f.append(tx, gm, bt); L_.appendChild(f);
+    const gs = el('div', 'gsel'), bi = el('button', G.ini === i ? 'on' : '', 'Inicio'), bf = el('button', G.fin === i ? 'on' : '', 'Fin');
+    bi.setAttribute('aria-pressed', G.ini === i); bi.setAttribute('aria-label', 'Google Maps: empezar en ' + p.id);
+    bf.setAttribute('aria-pressed', G.fin === i); bf.setAttribute('aria-label', 'Google Maps: acabar en ' + p.id);
+    bi.onclick = ev => { ev.stopPropagation(); elegirInicio(i); };
+    bf.onclick = ev => { ev.stopPropagation(); elegirFin(i); };
+    gs.append(bi, bf); tx.appendChild(gs);
+    if (G.ini != null && G.fin != null && i >= G.ini && i <= G.fin) f.classList.add('gm');
+    f.append(tx, bt); L_.appendChild(f);
   });
   pintarMapa(); pintarRastro();
   if (J.venl && !FILTRO) L_.appendChild(filaEnlace('Vuelta a la llegada' + (H && minutos(E.hini) != null ? ' · ' + reloj(minutos(E.hini) + durMin(E.jornada)) : ''), J.venl, !SIG, () => enfocarCapa(J.vcapa)));
   L_.scrollTop = arriba;
-  guiar(); ritmo(); pintarHorario();
+  guiar(); ritmo(); pintarHorario(); pintarGmaps();
 }
 function desfase() {  // minutos de retraso (+) o adelanto (-) sobre el horario, una vez empezada la ruta
   if (!H || !SIG) return 0;
@@ -426,6 +439,59 @@ function gmaps(p) {  // ir al inicio del tramo y recorrerlo hasta el final, con 
   for (let i = 1; i <= n; i++) via.push(p.m[Math.round(i * (p.m.length - 1) / (n + 1))]);
   const f = q => q[1].toFixed(5) + ',' + q[0].toFixed(5), fin = p.c[p.c.length - 1];
   return 'https://www.google.com/maps/dir/?api=1&travelmode=driving&destination=' + f(fin) + '&waypoints=' + via.map(f).join('%7C');
+}
+let G = {ini: null, fin: null};  // tramos elegidos como inicio y fin de la ruta de Google Maps
+function gmapsRango(a, b) {  // del inicio del tramo a al final del tramo b, pasando por todos los de en medio en su orden y sentido
+  const P = DATOS.jornadas[E.jornada].pasos, f = q => q[1].toFixed(5) + ',' + q[0].toFixed(5);
+  const paradas = fin => {  // puntos obligados entre el origen y el destino
+    const v = [];
+    for (let k = a; k <= fin; k++) {
+      const ini = P[k].c[0], end = P[k].c[P[k].c.length - 1];
+      if (k > a && hav(v[v.length - 1].p, ini) > 150) v.push({p: ini, o: k * 10});      // entrada al tramo (si no coincide con la salida del anterior)
+      if (k < fin) v.push({p: end, o: k * 10 + 9});                                      // salida del tramo
+      else if (k > a && !v.length) v.push({p: ini, o: k * 10});
+    }
+    return v;
+  };
+  let fin = b, v = paradas(fin);
+  while (v.length > 9 && fin > a) { fin--; v = paradas(fin); }  // Google Maps admite 9 paradas intermedias
+  const medios = [];
+  for (let k = a; k <= fin; k++) if (P[k].km >= 1.5) medios.push({k, km: P[k].km});
+  medios.sort((x, y) => y.km - x.km);
+  for (const m of medios) { if (v.length >= 9) break; const mm = P[m.k].m; v.push({p: mm[Math.floor(mm.length / 2)], o: m.k * 10 + 5}); }  // punto medio: que no ataje
+  v.sort((x, y) => x.o - y.o);
+  const url = 'https://www.google.com/maps/dir/?api=1&travelmode=driving&origin=' + f(P[a].c[0]) + '&destination=' + f(P[fin].c[P[fin].c.length - 1]) +
+    (v.length ? '&waypoints=' + v.map(x => f(x.p)).join('%7C') : '');
+  let km = 0; for (let k = a; k <= fin; k++) km += P[k].km + (k > a ? P[k].ek / 1000 : 0);
+  return {url, fin, km, n: fin - a + 1};
+}
+function elegirInicio(i) {
+  if (G.ini === i && G.fin == null) G.ini = null; else { G.ini = i; if (G.fin != null && G.fin < i) G.fin = null; }
+  pintar();
+}
+function elegirFin(i) {
+  if (G.ini == null || G.ini > i) G.ini = i;
+  G.fin = i;
+  const r = gmapsRango(G.ini, G.fin);
+  try { window.open(r.url, '_blank', 'noopener'); } catch (e) {}  // se abre al momento; el enlace queda arriba por si el navegador lo bloquea
+  pintar();
+}
+function pintarGmaps() {
+  const g = $('gbar'), P = DATOS.jornadas[E.jornada].pasos; g.textContent = '';
+  if (G.ini == null || G.ini >= P.length) { g.hidden = true; return; }
+  g.hidden = false;
+  if (G.fin == null) { g.appendChild(el('div', '', 'Google Maps: sale del inicio de ' + P[G.ini].id + '. Pulse «Fin» en el tramo donde quiere acabar.')); }
+  else {
+    const r = gmapsRango(G.ini, G.fin), t = el('div', '');
+    t.appendChild(document.createTextNode('Google Maps: del inicio de ')); t.appendChild(el('b', '', P[G.ini].id));
+    t.appendChild(document.createTextNode(' al final de ')); t.appendChild(el('b', '', P[r.fin].id));
+    t.appendChild(document.createTextNode(' · ' + r.n + (r.n === 1 ? ' tramo · ' : ' tramos · ') + r.km.toFixed(0) + ' km'));
+    g.appendChild(t);
+    if (r.fin < G.fin) g.appendChild(el('div', 'nota', 'Google Maps solo admite 9 paradas: la ruta llega hasta ' + P[r.fin].id + '. Para seguir, ponga «Inicio» en ' + P[r.fin + 1].id + '.'));
+    const fila = el('div', 'fila'), a = el('a', '', 'Abrir en Google Maps'); a.href = r.url; a.target = '_blank'; a.rel = 'noopener'; fila.appendChild(a); g.appendChild(fila);
+  }
+  const q = el('button', '', 'Quitar'); q.onclick = () => { G = {ini: null, fin: null}; pintar(); };
+  (g.querySelector('.fila') || g.appendChild(el('div', 'fila'))).appendChild(q);
 }
 function kml() {
   const J = DATOS.jornadas[E.jornada], x = t => String(t).replace(/[&<>]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'}[ch]));
@@ -548,7 +614,7 @@ if (DATOS.jornadas.length > 1 && DATOS.jornadas.every(J => J.nombre)) {
   $('tabs').hidden = false; $('jor').hidden = true;
   DATOS.jornadas.forEach((J, i) => {
     const b = el('button', 'tab' + (i === E.jornada ? ' on' : ''), J.nombre); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', i === E.jornada);
-    b.onclick = () => { E.jornada = i; FILTRO = ''; guardar(true); for (const x of $('tabs').children) { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b); } pintar(); verTodo(); };
+    b.onclick = () => { E.jornada = i; FILTRO = ''; G = {ini: null, fin: null}; guardar(true); for (const x of $('tabs').children) { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b); } pintar(); verTodo(); };
     $('tabs').appendChild(b);
   });
 }
