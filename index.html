@@ -90,6 +90,7 @@ button.on{background:var(--yo);border-color:var(--yo);color:#fff;font-weight:600
 #mapaz #mapa{position:absolute;inset:0}
 #nav{position:absolute;z-index:1000;top:10px;left:50%;transform:translateX(-50%);width:min(560px,calc(100% - 80px));background:var(--panel);color:var(--tinta);
   border:1px solid var(--raya);border-left:6px solid var(--enlace);border-radius:12px;box-shadow:0 2px 10px rgba(0,0,0,.25);padding:9px 12px;display:flex;gap:12px;align-items:center}
+#nav[hidden]{display:none}
 #nav.tramo{border-left-color:var(--sig)}
 #nav .sim{flex:0 0 auto;font-size:30px;line-height:1;width:36px;text-align:center}
 #nav .tx{flex:1 1 auto;min-width:0}
@@ -156,7 +157,7 @@ button.on{background:var(--yo);border-color:var(--yo);color:#fff;font-weight:600
     </div>
     <div id="lista"></div>
   </aside>
-  <div id="mapaz"><div id="mapa" role="application" aria-label="Mapa"></div><div id="nav" aria-live="polite"></div></div>
+  <div id="mapaz"><div id="mapa" role="application" aria-label="Mapa"></div><div id="nav" aria-live="polite" hidden></div></div>
   <button id="abrir" aria-controls="lado">Tramos</button>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -494,6 +495,8 @@ function navPanel(sim, dist, que, mas, tramo) {
 }
 const fdist = m => m < 1000 ? (Math.round(m / 10) * 10) + ' m' : fkm(m);
 function guiar() {
+  const guiando = vigia != null && !!POS;  // sin GPS no hay indicación que dar: el aviso no se enseña
+  $('nav').hidden = !guiando; if (!guiando) return;
   const J = DATOS.jornadas[E.jornada], enl = SIG ? SIG.enl : J.venl, destino = SIG ? SIG.id : 'la llegada';
   if (!SIG && !enl) return navPanel('✓', '', 'Ruta terminada', '');
   if (POS && SIG) {
@@ -508,7 +511,7 @@ function guiar() {
   if (!prox) return navPanel('↑', fdist(Math.max(0, enl.km - s)), 'Enlace hasta ' + destino, '');
   const x = indicacion(prox), tras = enl.ms[enl.ms.indexOf(prox) + 1];
   navPanel(x.s, fdist(Math.max(0, prox.s - s)), x.t,
-    (tras ? 'Después: ' + indicacion(tras).t : 'Enlace hasta ' + destino) + (POS ? '' : ' · Active el GPS para guiarse'));
+    (tras ? 'Después: ' + indicacion(tras).t : 'Enlace hasta ' + destino));
 }
 function marcar(p, hecha, porGps) {
   if (hecha) E.hechas[p.id] = porGps ? 'gps' : 'mano'; else { delete E.hechas[p.id]; delete E.vistas[p.id]; }
@@ -555,14 +558,14 @@ async function despierta() { try { if (navigator.wakeLock && document.visibility
 function gps() {
   if (vigia != null) {
     navigator.geolocation.clearWatch(vigia); vigia = null; $('gps').textContent = 'Activar GPS'; $('gps').classList.remove('on');
-    if (cerrojo) { cerrojo.release().catch(() => {}); cerrojo = null; } return;
+    if (cerrojo) { cerrojo.release().catch(() => {}); cerrojo = null; } guiar(); return;
   }
   if (!('geolocation' in navigator)) return aviso('Este navegador no da la posición.');
   if (!window.isSecureContext) aviso('Este navegador puede negar el GPS a una página abierta así. Si no aparece su posición, ábrala desde una dirección https.');
   else aviso('');
   vigia = navigator.geolocation.watchPosition(g => { aviso(''); alPosicion(g); }, err => {
     if (err.code === 1) { navigator.geolocation.clearWatch(vigia); vigia = null; $('gps').textContent = 'Activar GPS'; $('gps').classList.remove('on');
-      aviso('El navegador no deja usar el GPS en esta página. Revise el permiso de ubicación del navegador, o ábrala desde una dirección https.'); }
+      guiar(); aviso('El navegador no deja usar el GPS en esta página. Revise el permiso de ubicación del navegador, o ábrala desde una dirección https.'); }
     else aviso('Buscando señal GPS…');
   }, {enableHighAccuracy: true, maximumAge: 0, timeout: 20000});
   $('gps').textContent = 'GPS activo'; $('gps').classList.add('on'); despierta(); seguir(true);
