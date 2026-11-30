@@ -62,12 +62,13 @@ button.on{background:var(--yo);border-color:var(--yo);color:#fff;font-weight:600
 .tr .mini{height:3px;border-radius:2px;background:var(--raya);margin-top:4px;overflow:hidden}
 .tr .mini i{display:block;height:100%;background:var(--hecha)}
 .tr button{flex:0 0 auto;min-height:34px;padding:4px 9px;font-size:13px}
-.gsel{display:flex;gap:6px;margin-top:5px;flex-wrap:wrap;align-items:center}
-.gsel button{min-height:32px;padding:2px 12px;font-size:12.5px;border-radius:8px;color:var(--suave)}
-.gsel button.on{background:var(--gm);border-color:var(--gm);color:#fff;font-weight:700}
-.gsel a{font-size:12.5px;font-weight:700;color:#fff;background:var(--gm);text-decoration:none;border-radius:8px;padding:6px 10px;min-height:32px;display:inline-flex;align-items:center}
-.gsel .nota{flex:1 1 100%;font-size:12px;color:var(--suave);white-space:normal}
-.tr.gm{box-shadow:inset 4px 0 0 var(--gm)}
+#gbar{display:flex;flex-direction:column;gap:6px}
+.gm-btn{display:flex;align-items:center;justify-content:center;text-align:center;background:var(--gm);color:#fff;font-weight:700;text-decoration:none;border-radius:10px;padding:10px 12px;min-height:46px}
+.gm-op{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--suave)}
+.gm-op select{flex:0 0 auto;min-height:34px;padding:3px 6px;font-size:12.5px}
+.gmc{display:flex;align-items:center;gap:8px;margin:10px 0 2px;padding:6px 6px 6px 10px;border-radius:9px;background:color-mix(in srgb,var(--gm) 13%,transparent);font-size:12.5px;font-weight:600}
+.gmc a{margin-left:auto;flex:0 0 auto;background:var(--gm);color:#fff;text-decoration:none;border-radius:8px;padding:7px 14px;font-weight:700}
+.gmc:first-child{margin-top:2px}
 #mas{border-top:1px solid var(--raya);padding-top:6px}
 #mas summary{cursor:pointer;font-size:13px;font-weight:600;color:var(--suave);padding:4px 0;min-height:30px}
 #mas .dentro{display:flex;flex-direction:column;gap:8px;padding-top:6px}
@@ -137,6 +138,7 @@ button.on{background:var(--yo);border-color:var(--yo);color:#fff;font-weight:600
         <button id="seguir" class="on" aria-pressed="true">Seguirme</button>
         <button id="todo">Ver todo</button>
       </div>
+      <div id="gbar" hidden></div>
       <div id="estado"></div>
       <div id="aviso" hidden></div>
       <details id="mas" open>
@@ -359,8 +361,10 @@ function pintar() {
     Z.appendChild(b);
   }
   const L_ = $('lista'), arriba = L_.scrollTop, arriba2 = $('lado').scrollTop, df = desfase(); L_.textContent = '';
+  const BLQ = FILTRO ? {} : bloquesGmaps();
   J.pasos.forEach((p, i) => {
     if (FILTRO && p.zona !== FILTRO) return;
+    if (BLQ[i]) L_.appendChild(filaGmaps(BLQ[i]));
     if (p.enl && !FILTRO) L_.appendChild(filaEnlace(i ? 'Enlace hasta ' + p.id : 'Desde la salida hasta ' + p.id, p.enl, p === SIG, () => enfocarCapa(p.ecapa)));
     const hecha = !!E.hechas[p.id], fh = !hecha && fueraDeHora(J, p, df), f = el('div', 'tr' + (hecha ? ' hecha' : '') + (p === SIG ? ' sig' : '') + (fh ? ' fuera' : ''));
     const nn = el('span', 'n', String(i + 1)); if (!hecha && p !== SIG) nn.style.background = colorZona(p.zona); f.appendChild(nn);
@@ -377,27 +381,12 @@ function pintar() {
     const bt = el('button', '', hecha ? 'Deshacer' : 'Hecho');
     bt.setAttribute('aria-label', (hecha ? 'Deshacer ' : 'Marcar como hecho ') + p.id);
     bt.onclick = ev => { ev.stopPropagation(); marcar(p, !hecha); };
-    const gs = el('div', 'gsel'), bi = el('button', G.ini === i ? 'on' : '', 'Inicio'), bf = el('button', G.fin === i ? 'on' : '', 'Fin');
-    bi.setAttribute('aria-pressed', G.ini === i); bi.setAttribute('aria-label', 'Google Maps: empezar en ' + p.id);
-    bf.setAttribute('aria-pressed', G.fin === i); bf.setAttribute('aria-label', 'Google Maps: acabar en ' + p.id);
-    bi.onclick = ev => { ev.stopPropagation(); elegirInicio(i); };
-    bf.onclick = ev => { ev.stopPropagation(); elegirFin(i); };
-    gs.append(bi, bf);
-    if (G.ini != null && G.fin != null && i >= G.ini && i <= G.fin) f.classList.add('gm');
-    if (G.fin === i && G.ini != null) {  // en el tramo final: enlace a la ruta ya montada
-      const r = gmapsRango(G.ini, G.fin), a = el('a', '', 'Abrir en Google Maps');
-      a.href = r.url; a.target = '_blank'; a.rel = 'noopener'; a.onclick = ev => ev.stopPropagation(); gs.appendChild(a);
-      gs.appendChild(el('span', 'nota', r.fin < G.fin
-        ? 'Google Maps solo admite 9 paradas: esta ruta llega hasta ' + J.pasos[r.fin].id + '. Para seguir, ponga «Inicio» en ' + J.pasos[r.fin + 1].id + '.'
-        : 'De ' + J.pasos[G.ini].id + ' a ' + p.id + ' · ' + r.n + (r.n === 1 ? ' tramo · ' : ' tramos · ') + r.km.toFixed(0) + ' km'));
-    } else if (G.ini === i && G.fin == null) gs.appendChild(el('span', 'nota', 'Ahora pulse «Fin» en el tramo donde quiere acabar.'));
-    tx.appendChild(gs);
     f.append(tx, bt); L_.appendChild(f);
   });
   pintarMapa(); pintarRastro();
   if (J.venl && !FILTRO) L_.appendChild(filaEnlace('Vuelta a la llegada' + (H && minutos(E.hini) != null ? ' · ' + reloj(minutos(E.hini) + durMin(E.jornada)) : ''), J.venl, !SIG, () => enfocarCapa(J.vcapa)));
   L_.scrollTop = arriba; $('lado').scrollTop = arriba2;
-  guiar(); ritmo(); pintarHorario();
+  guiar(); ritmo(); pintarHorario(); pintarGmaps();
 }
 function desfase() {  // minutos de retraso (+) o adelanto (-) sobre el horario, una vez empezada la ruta
   if (!H || !SIG) return 0;
@@ -474,18 +463,31 @@ function gmapsRango(a, b) {  // de donde esté el coche, al inicio del tramo a y
   let km = 0; for (let k = a; k <= fin; k++) km += P[k].km + (k > a ? P[k].ek / 1000 : 0);
   return {url, ini: a, fin, km, n: fin - a + 1};
 }
-let G = {ini: null, fin: null};  // tramos elegidos como inicio y fin de la ruta de Google Maps
-function elegirInicio(i) {
-  if (G.ini === i) G = {ini: null, fin: null};
-  else { G.ini = i; if (G.fin != null && G.fin < i) G.fin = null; }
-  pintar();
+function bloquesGmaps() {  // desde el primer tramo pendiente hasta el final, en rutas consecutivas
+  const P = DATOS.jornadas[E.jornada].pasos, out = {};
+  let i = P.findIndex(p => !E.hechas[p.id]), num = 1;
+  if (i < 0) return out;
+  while (i < P.length) { const r = gmapsRango(i, E.gmax ? Math.min(P.length - 1, i + E.gmax - 1) : P.length - 1); r.num = num++; out[i] = r; i = r.fin + 1; }
+  return out;
 }
-function elegirFin(i) {
-  if (G.fin === i) { G.fin = null; pintar(); return; }
-  if (G.ini == null || G.ini > i) G.ini = i;
-  G.fin = i;
-  try { window.open(gmapsRango(G.ini, G.fin).url, '_blank', 'noopener'); } catch (e) {}  // se abre al momento; en el tramo queda el enlace por si el navegador lo bloquea
-  pintar();
+const cuantos = r => r.n + (r.n === 1 ? ' tramo' : ' tramos') + ' · ' + r.km.toFixed(0) + ' km';
+function filaGmaps(r) {
+  const f = el('div', 'gmc'), a = el('a', '', 'Abrir');
+  f.appendChild(el('span', '', 'Google Maps ' + r.num + ' · ' + cuantos(r)));
+  a.href = r.url; a.target = '_blank'; a.rel = 'noopener'; a.setAttribute('aria-label', 'Abrir en Google Maps la ruta ' + r.num);
+  f.appendChild(a); return f;
+}
+function pintarGmaps() {
+  const g = $('gbar'), P = DATOS.jornadas[E.jornada].pasos, B = bloquesGmaps(), k = Object.keys(B).map(Number).sort((x, y) => x - y);
+  g.textContent = '';
+  if (!k.length) { g.hidden = true; return; }
+  g.hidden = false;
+  const r = B[k[0]], a = el('a', 'gm-btn', 'Google Maps: ' + P[r.ini].id + (r.fin > r.ini ? ' → ' + P[r.fin].id : ''));
+  a.href = r.url; a.target = '_blank'; a.rel = 'noopener'; g.appendChild(a);
+  const op = el('div', 'gm-op'), sel = el('select'); sel.id = 'gmax'; sel.setAttribute('aria-label', 'Tramos por ruta de Google Maps');
+  [[0, 'los que quepan'], [1, '1'], [2, '2'], [3, '3'], [4, '4'], [5, '5']].forEach(([v, t]) => { const o = el('option', '', t); o.value = v; sel.appendChild(o); });
+  sel.value = E.gmax || 0; sel.onchange = () => { E.gmax = +sel.value; guardar(true); pintar(); };
+  op.append(el('span', '', cuantos(r) + ' · tramos por ruta'), sel); g.appendChild(op);
 }
 function navPanel(sim, dist, que, mas, tramo) {
   const n = $('nav'); n.textContent = ''; n.className = tramo ? 'tramo' : '';
@@ -582,7 +584,7 @@ if (DATOS.jornadas.length > 1 && DATOS.jornadas.every(J => J.nombre)) {
   $('tabs').hidden = false; $('jor').hidden = true;
   DATOS.jornadas.forEach((J, i) => {
     const b = el('button', 'tab' + (i === E.jornada ? ' on' : ''), J.nombre); b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', i === E.jornada);
-    b.onclick = () => { E.jornada = i; FILTRO = ''; G = {ini: null, fin: null}; guardar(true); for (const x of $('tabs').children) { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b); } pintar(); verTodo(); };
+    b.onclick = () => { E.jornada = i; FILTRO = ''; guardar(true); for (const x of $('tabs').children) { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', x === b); } pintar(); verTodo(); };
     $('tabs').appendChild(b);
   });
 }
